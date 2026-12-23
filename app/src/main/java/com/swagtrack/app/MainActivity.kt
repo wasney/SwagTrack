@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -45,6 +45,7 @@ import com.swagtrack.app.ui.screens.InventoryScreen
 import com.swagtrack.app.ui.screens.IouAndLogScreen
 import com.swagtrack.app.ui.screens.OrdersScreen
 import com.swagtrack.app.ui.screens.SyncScreen
+import com.swagtrack.app.ui.screens.UpdateAvailableSheet
 import com.swagtrack.app.ui.theme.LocalOneUiColors
 import com.swagtrack.app.ui.theme.OneUiTheme
 
@@ -115,12 +116,20 @@ private fun SwagTrackRoot(viewModel: SwagViewModel) {
     val selectedTab by viewModel.selectedTab.collectAsState()
     val pendingDraft by viewModel.pendingImportDraft.collectAsState()
     val isBusy by viewModel.isBusy.collectAsState()
+    val availableUpdate by viewModel.availableUpdate.collectAsState()
+    val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsState()
+    val updateStatusText by viewModel.updateStatusText.collectAsState()
+    val hasUpdateBadge by viewModel.hasUpdateBadge.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         viewModel.snackbarMessages.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.maybeCheckUpdatesOnLaunch()
     }
 
     val openIouAndFollowUpBadge = remember(reservations, followUps) {
@@ -136,12 +145,12 @@ private fun SwagTrackRoot(viewModel: SwagViewModel) {
         orders.count { it.order.status != OrderStatus.RECEIVED }
     }
 
-    val tabs = remember(openIouAndFollowUpBadge, pendingOrdersBadge) {
+    val tabs = remember(openIouAndFollowUpBadge, pendingOrdersBadge, hasUpdateBadge) {
         listOf(
             NavTabItem("inventory", "Inventory", Icons.Rounded.Inventory2),
             NavTabItem("ious", "IOUs & Log", Icons.Rounded.Bookmark, badgeCount = openIouAndFollowUpBadge),
             NavTabItem("orders", "Orders", Icons.Rounded.LocalShipping, badgeCount = pendingOrdersBadge),
-            NavTabItem("sync", "Sync", Icons.Rounded.CloudSync)
+            NavTabItem("sync", "Settings", Icons.Rounded.Settings, badgeCount = if (hasUpdateBadge) 1 else 0)
         )
     }
 
@@ -174,6 +183,8 @@ private fun SwagTrackRoot(viewModel: SwagViewModel) {
                     syncSettings = syncSettings,
                     pendingDraft = pendingDraft,
                     isBusy = isBusy,
+                    isCheckingUpdate = isCheckingUpdate,
+                    updateStatusText = updateStatusText,
                     viewModel = viewModel,
                     bottomPadding = 92.dp
                 )
@@ -213,6 +224,8 @@ private fun SwagTrackRoot(viewModel: SwagViewModel) {
                         syncSettings = syncSettings,
                         pendingDraft = pendingDraft,
                         isBusy = isBusy,
+                        isCheckingUpdate = isCheckingUpdate,
+                        updateStatusText = updateStatusText,
                         viewModel = viewModel,
                         bottomPadding = 24.dp
                     )
@@ -235,6 +248,13 @@ private fun SwagTrackRoot(viewModel: SwagViewModel) {
                 .align(Alignment.BottomCenter)
                 .padding(bottom = if (widthClass == DeviceWidthClass.COMPACT) 96.dp else 20.dp)
         )
+
+        availableUpdate?.let { release ->
+            UpdateAvailableSheet(
+                release = release,
+                onDismiss = { viewModel.dismissUpdatePrompt() }
+            )
+        }
     }
 }
 
@@ -250,6 +270,8 @@ private fun ScreenContent(
     syncSettings: com.swagtrack.app.data.local.SyncSettings,
     pendingDraft: com.swagtrack.app.ui.PendingImportDraft?,
     isBusy: Boolean,
+    isCheckingUpdate: Boolean,
+    updateStatusText: String,
     viewModel: SwagViewModel,
     bottomPadding: androidx.compose.ui.unit.Dp
 ) {
@@ -279,6 +301,8 @@ private fun ScreenContent(
         "sync" -> SyncScreen(
             settings = syncSettings,
             isBusy = isBusy,
+            isCheckingUpdate = isCheckingUpdate,
+            updateStatusText = updateStatusText,
             viewModel = viewModel,
             bottomPadding = bottomPadding
         )

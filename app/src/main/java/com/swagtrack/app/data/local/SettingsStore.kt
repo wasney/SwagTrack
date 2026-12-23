@@ -18,7 +18,9 @@ data class SyncSettings(
     val sheetUrl: String = "",
     val lastSyncTime: Long = 0L,
     val lastSyncMessage: String = "Not synced yet",
-    val autoExpandPacks: Boolean = true
+    val autoExpandPacks: Boolean = true,
+    val checkUpdatesOnLaunch: Boolean = true,
+    val includeBetaReleases: Boolean = false
 )
 
 class SettingsStore(private val context: Context) {
@@ -29,6 +31,8 @@ class SettingsStore(private val context: Context) {
         val LAST_SYNC_TIME = longPreferencesKey("last_sync_time")
         val LAST_SYNC_MESSAGE = stringPreferencesKey("last_sync_message")
         val AUTO_EXPAND_PACKS = booleanPreferencesKey("auto_expand_packs")
+        val CHECK_UPDATES_ON_LAUNCH = booleanPreferencesKey("check_updates_on_launch")
+        val INCLUDE_BETA_RELEASES = booleanPreferencesKey("include_beta_releases")
     }
 
     val settingsFlow: Flow<SyncSettings> = context.dataStore.data.map { prefs ->
@@ -38,7 +42,9 @@ class SettingsStore(private val context: Context) {
             sheetUrl = prefs[Keys.SHEET_URL] ?: "",
             lastSyncTime = prefs[Keys.LAST_SYNC_TIME] ?: 0L,
             lastSyncMessage = prefs[Keys.LAST_SYNC_MESSAGE] ?: "Not synced yet",
-            autoExpandPacks = prefs[Keys.AUTO_EXPAND_PACKS] ?: true
+            autoExpandPacks = prefs[Keys.AUTO_EXPAND_PACKS] ?: true,
+            checkUpdatesOnLaunch = prefs[Keys.CHECK_UPDATES_ON_LAUNCH] ?: true,
+            includeBetaReleases = prefs[Keys.INCLUDE_BETA_RELEASES] ?: false
         )
     }
 
@@ -65,6 +71,18 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoExpandPacks(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.AUTO_EXPAND_PACKS] = enabled
+        }
+    }
+
+    suspend fun setCheckUpdatesOnLaunch(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CHECK_UPDATES_ON_LAUNCH] = enabled
+        }
+    }
+
+    suspend fun setIncludeBetaReleases(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.INCLUDE_BETA_RELEASES] = enabled
         }
     }
 }

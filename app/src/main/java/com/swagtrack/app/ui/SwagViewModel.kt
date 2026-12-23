@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.swagtrack.app.BuildConfig
 import com.swagtrack.app.SwagTrackApplication
 import com.swagtrack.app.data.local.OrderWithLines
 import com.swagtrack.app.data.local.SyncSettings
@@ -19,6 +20,9 @@ import com.swagtrack.app.parser.PdfOrderExtractor
 import com.swagtrack.app.sync.BackupExporter
 import com.swagtrack.app.sync.SyncMode
 import com.swagtrack.app.sync.SyncResult
+import com.swagtrack.app.util.AppUpdateManager
+import com.swagtrack.app.util.GitHubReleaseInfo
+import com.swagtrack.app.util.UpdateCheckResult
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,6 +74,20 @@ class SwagViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _snackbarMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarMessages = _snackbarMessages.asSharedFlow()
+
+    private val _availableUpdate = MutableStateFlow<GitHubReleaseInfo?>(null)
+    val availableUpdate: StateFlow<GitHubReleaseInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _updateStatusText = MutableStateFlow(
+        "Installed: v${BuildConfig.VERSION_NAME} • Tap below to check GitHub Releases."
+    )
+    val updateStatusText: StateFlow<String> = _updateStatusText.asStateFlow()
+
+    private val _hasUpdateBadge = MutableStateFlow(false)
+    val hasUpdateBadge: StateFlow<Boolean> = _hasUpdateBadge.asStateFlow()
 
     fun selectTab(tabId: String) {
         _selectedTab.value = tabId
@@ -398,5 +416,78 @@ class SwagViewModel(application: Application) : AndroidViewModel(application) {
             val file = BackupExporter.exportFullJsonBackup(app, app.database)
             onReady(file)
         }
+    }
+
+    // --- GitHub Releases Auto-Updater & Beta Channel ---
+
+    fun setCheckUpdatesOnLaunch(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setCheckUpdatesOnLaunch(enabled)
+        }
+    }
+
+    fun setIncludeBetaReleases(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setIncludeBetaReleases(enabled)
+        }
+    }
+
+    fun maybeCheckUpdatesOnLaunch() {
+        if (hasCheckedUpdateThisSession) return
+        viewModelScope.launch {
+            val settings = settingsStore.getCurrent()
+            if (!settings.checkUpdatesOnLaunch) return@launch
+            hasCheckedUpdateThisSession = true
+            val result = AppUpdateManager.checkForUpdate(settings.includeBetaReleases)
+            if (result is UpdateCheckResult.UpdateAvailable) {
+                val rel = result.release
+                val sizeStr = AppUpdateManager.formatFileSize(rel.apkExpectedSize)
+                val suffix = if (sizeStr.isNotBlank()) " ($sizeStr)" else ""
+                _updateStatusText.value = "Update available: ${rel.tagName}$suffix"
+                _hasUpdateBadge.value = true
+                _availableUpdate.value = rel
+            }
+        }
+    }
+
+    fun checkForUpdatesManual() {
+        if (_isCheckingUpdate.value) return
+        viewModelScope.launch {
+            _isCheckingUpdate.value = true
+            _updateStatusText.value = "Checking GitHub Releases..."
+            try {
+                val includeBeta = settingsStore.getCurrent().includeBetaReleases
+                when (val result = AppUpdateManager.checkForUpdate(includeBeta)) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        val rel = result.release
+                        val sizeStr = AppUpdateManager.formatFileSize(rel.apkExpectedSize)
+                        val suffix = if (sizeStr.isNotBlank()) " ($sizeStr)" else ""
+                        _updateStatusText.value = "Update available: ${rel.tagName}$suffix"
+                        _hasUpdateBadge.value = true
+                        _availableUpdate.value = rel
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        val suffix = if (result.latestTag != null) " (Latest in channel: ${result.latestTag})" else ""
+                        _updateStatusText.value = "You're up to date on v${result.currentVersion}$suffix."
+                        _hasUpdateBadge.value = false
+                        emitMessage("SwagTrack is up to date.")
+                    }
+                    is UpdateCheckResult.Error -> {
+                        _updateStatusText.value = "Update check failed: ${result.message}"
+                        emitMessage(result.message)
+                    }
+                }
+            } finally {
+                _isCheckingUpdate.value = false
+            }
+        }
+    }
+
+    fun dismissUpdatePrompt() {
+        _availableUpdate.value = null
+    }
+
+    companion object {
+        private var hasCheckedUpdateThisSession = false
     }
 }

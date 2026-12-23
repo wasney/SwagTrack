@@ -24,8 +24,10 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,13 +49,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.swagtrack.app.BuildConfig
 import com.swagtrack.app.data.local.SyncSettings
 import com.swagtrack.app.sync.BackupExporter
 import com.swagtrack.app.sync.SyncMode
 import com.swagtrack.app.ui.SwagViewModel
 import com.swagtrack.app.ui.components.OneUiFocusBlock
 import com.swagtrack.app.ui.components.OneUiScreenHeader
+import com.swagtrack.app.ui.components.OneUiSwitchBar
 import com.swagtrack.app.ui.theme.LocalOneUiColors
+import com.swagtrack.app.util.AppUpdateManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -62,6 +67,8 @@ import java.util.Locale
 fun SyncScreen(
     settings: SyncSettings,
     isBusy: Boolean,
+    isCheckingUpdate: Boolean,
+    updateStatusText: String,
     viewModel: SwagViewModel,
     bottomPadding: Dp
 ) {
@@ -84,6 +91,14 @@ fun SyncScreen(
         settings.lastSyncMessage
     }
 
+    val isBetaBuild = remember { AppUpdateManager.isCurrentBuildPreRelease() }
+    val buildChannelLabel = if (isBetaBuild) "Beta" else "Official"
+    val subscriptionLabel = if (settings.includeBetaReleases) {
+        "Subscribed to Beta + Official releases"
+    } else {
+        "Subscribed to Official releases only"
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -96,8 +111,8 @@ fun SyncScreen(
     ) {
         item {
             OneUiScreenHeader(
-                title = "Google Sheets & Backup",
-                subtitle = "2-way live database + Google Drive photo backup",
+                title = "Sync & Settings",
+                subtitle = "Google Sheets backup, app updates & sharing",
                 modifier = Modifier.padding(horizontal = 0.dp)
             )
         }
@@ -185,6 +200,145 @@ fun SyncScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("Open Live Google Sheet")
                     }
+                }
+            }
+        }
+
+        // App Updates (SiteVault-inspired GitHub Releases updater + Beta channel)
+        item {
+            OneUiFocusBlock {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.SystemUpdate,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("App Updates", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "SwagTrack v${BuildConfig.VERSION_NAME} [$buildChannelLabel] (Build ${BuildConfig.VERSION_CODE})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ext.subtleText
+                        )
+                    }
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = "Running $buildChannelLabel build • $subscriptionLabel",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (settings.includeBetaReleases) ext.reservedAccent else ext.subtleText,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = updateStatusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ext.subtleText
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                OneUiSwitchBar(
+                    title = "Auto-check for updates",
+                    subtitle = "Check GitHub Releases automatically when SwagTrack opens",
+                    checked = settings.checkUpdatesOnLaunch,
+                    onCheckedChange = { viewModel.setCheckUpdatesOnLaunch(it) }
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                OneUiSwitchBar(
+                    title = "Include Beta versions",
+                    subtitle = "Opt in to pre-release beta builds before official release",
+                    checked = settings.includeBetaReleases,
+                    onCheckedChange = { viewModel.setIncludeBetaReleases(it) }
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                Button(
+                    onClick = { viewModel.checkForUpdatesManual() },
+                    enabled = !isCheckingUpdate,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Icon(Icons.Rounded.NewReleases, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isCheckingUpdate) "Checking..." else "Check for Updates Now")
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateManager.GITHUB_RELEASES_URL))
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f).height(42.dp)
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Releases", style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateManager.GITHUB_REPO_URL))
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f).height(42.dp)
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("GitHub", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
+        // Share with Coworkers Focus Block
+        item {
+            OneUiFocusBlock {
+                Text("Share with Coworkers", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Share SwagTrack with fellow Field Sales Managers so they can track their own garage & car swag.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ext.subtleText
+                )
+                Spacer(Modifier.height(12.dp))
+                FilledTonalButton(
+                    onClick = {
+                        context.startActivity(
+                            Intent.createChooser(AppUpdateManager.buildShareAppIntent(), "Share SwagTrack")
+                        )
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.Share, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Share App Download Link", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
