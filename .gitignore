@@ -1,0 +1,19 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+.kotlin/
+captures/
+*.hprof
+.cxx/
+
+# Compiled binaries (distributed via GitHub Releases)
+*.apk
+*.sha256
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
